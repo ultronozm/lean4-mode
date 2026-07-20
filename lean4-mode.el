@@ -60,6 +60,7 @@
 (declare-function flymake-proc-init-create-temp-buffer-copy "flymake-proc")
 (declare-function flymake-goto-next-error "flymake")
 (declare-function quail-show-key "quail")
+(declare-function jsonrpc--sync-request-alist "jsonrpc" (connection))
 
 (defun lean4-refresh-file-dependencies ()
   "Refresh the file dependencies.
@@ -308,8 +309,16 @@ Invokes `lean4-mode-hook'."
 ;; to reduce nesting of synchronous json requests, with a (short) nonzero
 ;; delay in case the server sends diagnostics excessively frequently.
 (defvar lean4--diagnostics-pending nil)
+(defun lean4--jsonrpc-sync-request-active-p (server)
+  "Return non-nil when SERVER is handling a synchronous JSON-RPC request.
+Support both the synchronization control introduced in Emacs 32 and
+the older JSON-RPC implementation used by earlier Emacs versions."
+  (if (fboundp 'jsonrpc--scontrol)
+      (jsonrpc--scontrol server)
+    (jsonrpc--sync-request-alist server)))
+
 (defun lean4--handle-diagnostics (server uri)
-  (if (jsonrpc--sync-request-alist server)
+  (if (lean4--jsonrpc-sync-request-active-p server)
       ;; Wait another moment, jsonrpc is anxious
       (run-with-timer 0.05 nil #'lean4--handle-diagnostics server uri)
     (setq lean4--diagnostics-pending nil)
